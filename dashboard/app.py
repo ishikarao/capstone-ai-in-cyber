@@ -1,4 +1,7 @@
 import sys
+import warnings
+warnings.filterwarnings("ignore", category=UserWarning, module="sklearn")
+
 from pathlib import Path
 
 # Add project root directory to sys.path so modules like utils, predictor, database resolve properly

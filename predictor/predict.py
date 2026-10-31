@@ -1,4 +1,8 @@
 import os
+import warnings
+# Silence scikit-learn internal thread config warnings in live serving
+warnings.filterwarnings("ignore", category=UserWarning, module="sklearn")
+
 import joblib
 import numpy as np
 import pandas as pd
@@ -48,6 +52,8 @@ class NIDSPredictor:
                 raise FileNotFoundError(f"Model file not found at {self.model_path}")
             
             self.model = joblib.load(self.model_path)
+            if hasattr(self.model, "n_jobs"):
+                self.model.n_jobs = 1  # Use single-thread for fast microsecond online inference
             self.scaler = joblib.load(self.scaler_path)
             self.label_encoder = joblib.load(self.encoder_path)
             self.feature_names = joblib.load(self.features_path)
