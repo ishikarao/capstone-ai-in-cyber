@@ -44,5 +44,12 @@ class TestAPI(unittest.TestCase):
         self.assertIn("total_flows", data)
         self.assertIn("malicious_ratio", data)
 
+    def test_benchmark_endpoint(self):
+        response = self.client.get("/models/benchmark")
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertIn("models", data)
+        self.assertIn("engineered_domain_features", data)
+
 if __name__ == "__main__":
     unittest.main()

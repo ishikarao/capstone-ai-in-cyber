@@ -192,6 +192,19 @@ def fetch_statistics():
         logger.error(f"Statistics retrieval error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
+@app.get("/models/benchmark", tags=["Model Benchmark"])
+def fetch_model_benchmark():
+    """
+    Retrieve comparative benchmark metrics across Logistic Regression, Decision Tree, Random Forest, and XGBoost.
+    """
+    import json
+    from pathlib import Path
+    benchmark_path = Path(__file__).resolve().parent.parent / "reports" / "model_comparison_detailed.json"
+    if benchmark_path.exists():
+        with open(benchmark_path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return {"message": "Benchmark report not found."}
+
 @app.post("/capture/start", tags=["Packet Capture"])
 def start_capture(control: Optional[SnifferControlRequest] = None):
     """
