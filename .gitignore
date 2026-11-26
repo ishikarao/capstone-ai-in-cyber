@@ -1,27 +1,20 @@
-# Python Virtual Environments
+.env
 .venv/
 venv/
-ENV/
-env/
-
-# Python Caches
 __pycache__/
 *.py[cod]
-*$py.class
-
-# IDE Configs
-.vscode/
-.idea/
-*.swp
-
-# SQLite Database
-database/*.db
-
-# Large raw datasets (keep repo lightweight)
-dataset/raw/
-dataset/processed_data/
-dataset/*.zip
-
-# Logs & temp
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+build/
+dist/
+data/
+test-data/
+*.db
+*.sqlite3
 *.log
+.idea/
+.vscode/
 .DS_Store
+Thumbs.db

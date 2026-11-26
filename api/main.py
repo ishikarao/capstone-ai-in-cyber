@@ -1,258 +1,109 @@
-import sys
-from pathlib import Path
-
-# Add project root directory to sys.path
-ROOT_DIR = Path(__file__).resolve().parent.parent
-if str(ROOT_DIR) not in sys.path:
-    sys.path.insert(0, str(ROOT_DIR))
-
-import time
-import logging
-from typing import Dict, List, Any, Optional
-from fastapi import FastAPI, HTTPException, Query, BackgroundTasks
+from contextlib import asynccontextmanager
+import csv, io, json
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+from sentinel.config import AUTO_BLOCK_CONFIDENCE, CLASSES, FEATURES, REPORT_PATH
+from sentinel.database import add_action, add_event, audit, cleanup, get_events, rows, statistics
+from sentinel.predictor import predictor
+from sentinel.simulator import Simulator, sample
 
-from predictor.predict import get_predictor
-from utils.alert_engine import generate_alert
-from database.db import init_db, insert_log, get_logs, get_statistics, clear_logs
-from packet_capture.sniffer import SyntheticTrafficSimulator
+def process(meta):
+    prediction=predictor.predict(meta.get("features",{})); explanation=""
+    event_id,severity=add_event(meta,prediction,explanation)
+    prevention=None
+    if prediction["is_threat"] and prediction["confidence"]>=AUTO_BLOCK_CONFIDENCE:
+        high_impact=severity=="CRITICAL"; status="PENDING_APPROVAL" if high_impact else "SIMULATED"
+        prevention={"id":add_action(event_id,"TEMPORARY_BLOCK",meta["src_ip"],15,status,high_impact,"auto-response"),"status":status,"simulated":True}
+    return {"event_id":event_id,"severity":severity,"prediction":prediction,"prevention":prevention}
+simulator=Simulator(process)
 
-logger = logging.getLogger("NIDS_API")
-logging.basicConfig(level=logging.INFO)
+@asynccontextmanager
+async def lifespan(app):
+    cleanup(); yield; simulator.stop()
+app=FastAPI(title="Sentinel AI API",version="1.0.0",description="Offline-safe enterprise threat detection capstone API",lifespan=lifespan)
+app.add_middleware(CORSMiddleware,allow_origins=["*"],allow_methods=["*"],allow_headers=["*"])
 
-# Initialize database tables
-init_db()
+class Flow(BaseModel):
+    src_ip:str="10.0.0.10"; dst_ip:str="10.0.0.1"; src_port:int=50000; dst_port:int=443; protocol:str="TCP"; features:dict[str,float]=Field(default_factory=dict)
+class Simulation(BaseModel):
+    mode:str="Mixed"; rate:float=2; count:int|None=None
+class Action(BaseModel):
+    event_id:int|None=None; action:str; target_ip:str; duration_minutes:int=0; requires_approval:bool=False; approved:bool=False; note:str=""
+class Robustness(BaseModel):
+    scenario:str="DDoS"; perturbation:float=0.25; samples:int=100
+class DemoLogin(BaseModel):
+    username:str=Field(max_length=80); password:str=Field(max_length=128); src_ip:str="10.10.0.25"
 
-# Global background sniffer instance
-simulator_instance: Optional[SyntheticTrafficSimulator] = None
-
-app = FastAPI(
-    title="AI-Powered Real-Time Network Intrusion Detection System (NIDS)",
-    description="FastAPI Backend for real-time packet classification, attack detection rules, SQLite logging, and SHAP explainability.",
-    version="2.0.0"
-)
-
-# Enable CORS for Streamlit / external frontends
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-# Pydantic Schemas
-class FlowPredictionRequest(BaseModel):
-    src_ip: Optional[str] = "192.168.1.100"
-    dst_ip: Optional[str] = "192.168.1.1"
-    src_port: Optional[int] = 49152
-    dst_port: Optional[int] = 80
-    protocol: Optional[str] = "TCP"
-    features: Dict[str, float] = Field(
-        default_factory=dict,
-        description="47 CICIDS2017 feature dictionary"
-    )
-
-class SnifferControlRequest(BaseModel):
-    attack_mode: Optional[str] = Field("MIXED", description="BENIGN, DOS, DDOS, PORTSCAN, BRUTEFORCE, MIXED")
-
-def _on_simulated_packet(packet_meta: Dict[str, Any], feature_dict: Dict[str, float]):
-    """Callback for automated flow processing from background sniffer."""
-    try:
-        predictor = get_predictor()
-        pred = predictor.predict_single(feature_dict)
-        alert = generate_alert(packet_meta, pred)
-        insert_log(alert)
-    except Exception as e:
-        logger.error(f"Error processing background traffic flow: {e}")
-
-@app.on_event("startup")
-def startup_event():
-    """Warm up predictor model on app launch."""
-    try:
-        get_predictor()
-        logger.info("NIDS ML Predictor warmed up successfully.")
-    except Exception as e:
-        logger.error(f"Failed to initialize ML Predictor on startup: {e}")
-
-@app.get("/", tags=["Metadata"])
-def root():
-    return {
-        "system": "AI-Powered Real-Time Network Intrusion Detection System (NIDS)",
-        "status": "Operational",
-        "version": "2.0.0",
-        "docs_url": "/docs"
-    }
-
-@app.get("/health", tags=["Health"])
-def health_check():
-    predictor = get_predictor()
-    model_loaded = predictor.model is not None
-    return {
-        "status": "healthy" if model_loaded else "unhealthy",
-        "model_loaded": model_loaded,
-        "features_count": len(predictor.feature_names),
-        "classes_count": len(predictor.label_encoder.classes_) if model_loaded else 0,
-        "timestamp": time.time()
-    }
-
-@app.post("/predict", tags=["Prediction"])
-def predict_flow(request: FlowPredictionRequest):
-    """
-    Classify a network flow vector using the trained Random Forest model and log the alert into SQLite DB.
-    """
-    try:
-        predictor = get_predictor()
-        feature_dict = request.features.copy()
-        if "Destination Port" not in feature_dict and request.dst_port:
-            feature_dict["Destination Port"] = float(request.dst_port)
-            
-        prediction = predictor.predict_single(feature_dict)
-        
-        packet_meta = {
-            "timestamp": time.time(),
-            "src_ip": request.src_ip,
-            "dst_ip": request.dst_ip,
-            "src_port": request.src_port,
-            "dst_port": request.dst_port,
-            "protocol": request.protocol,
-            "flow_duration": feature_dict.get("Flow Duration", 0.0),
-            "total_packets": feature_dict.get("Total Fwd Packets", 0.0),
-            "total_bytes": feature_dict.get("Total Length of Fwd Packets", 0.0)
-        }
-        
-        alert = generate_alert(packet_meta, prediction)
-        log_id = insert_log(alert)
-        
-        return {
-            "log_id": log_id,
-            "alert": alert,
-            "prediction": prediction
-        }
-    except Exception as e:
-        logger.error(f"Prediction API error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
-
-@app.post("/explain", tags=["Explainability"])
-def explain_flow(request: FlowPredictionRequest, top_n: int = Query(5, ge=1, le=47)):
-    """
-    Generates SHAP explainability feature impacts for a given network flow.
-    """
-    try:
-        predictor = get_predictor()
-        feature_dict = request.features.copy()
-        if "Destination Port" not in feature_dict and request.dst_port:
-            feature_dict["Destination Port"] = float(request.dst_port)
-            
-        explanation = predictor.explain_sample(feature_dict, top_n=top_n)
-        return explanation
-    except Exception as e:
-        logger.error(f"SHAP explanation API error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
-
-@app.get("/logs", tags=["Logs"])
-def fetch_logs(
-    limit: int = Query(100, ge=1, le=1000),
-    offset: int = Query(0, ge=0),
-    attack_type: Optional[str] = Query(None),
-    severity: Optional[str] = Query(None),
-    only_intrusions: bool = Query(False)
-):
-    """
-    Retrieve historical network intrusion logs stored in SQLite database.
-    """
-    try:
-        logs = get_logs(
-            limit=limit,
-            offset=offset,
-            attack_type=attack_type,
-            severity=severity,
-            only_intrusions=only_intrusions
-        )
-        return {
-            "count": len(logs),
-            "offset": offset,
-            "limit": limit,
-            "logs": logs
-        }
-    except Exception as e:
-        logger.error(f"Logs retrieval error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
-
-@app.get("/statistics", tags=["Analytics"])
-def fetch_statistics():
-    """
-    Retrieve overall summary metrics and threat breakdown for dashboard analytics.
-    """
-    try:
-        stats = get_statistics()
-        return stats
-    except Exception as e:
-        logger.error(f"Statistics retrieval error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
-
-@app.get("/models/benchmark", tags=["Model Benchmark"])
-def fetch_model_benchmark():
-    """
-    Retrieve comparative benchmark metrics across Logistic Regression, Decision Tree, Random Forest, and XGBoost.
-    """
-    import json
-    from pathlib import Path
-    benchmark_path = Path(__file__).resolve().parent.parent / "reports" / "model_comparison_detailed.json"
-    if benchmark_path.exists():
-        with open(benchmark_path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return {"message": "Benchmark report not found."}
-
-@app.post("/capture/start", tags=["Packet Capture"])
-def start_capture(control: Optional[SnifferControlRequest] = None):
-    """
-    Starts the real-time background packet sniffer / traffic simulator stream.
-    """
-    global simulator_instance
-    mode = control.attack_mode if control else "MIXED"
-    
-    if simulator_instance is not None and simulator_instance.running:
-        simulator_instance.set_attack_mode(mode)
-        return {"status": "already_running", "attack_mode": mode}
-        
-    simulator_instance = SyntheticTrafficSimulator(callback=_on_simulated_packet)
-    simulator_instance.set_attack_mode(mode)
-    simulator_instance.start()
-    
-    return {"status": "started", "attack_mode": mode}
-
-@app.post("/capture/stop", tags=["Packet Capture"])
-def stop_capture():
-    """
-    Stops the background packet sniffer / traffic simulator stream.
-    """
-    global simulator_instance
-    if simulator_instance is not None:
-        simulator_instance.stop()
-        simulator_instance = None
-        return {"status": "stopped"}
-    return {"status": "not_running"}
-
-@app.get("/capture/status", tags=["Packet Capture"])
-def capture_status():
-    global simulator_instance
-    is_running = simulator_instance is not None and simulator_instance.running
-    mode = simulator_instance.attack_mode if is_running else "STOPPED"
-    return {
-        "running": is_running,
-        "attack_mode": mode
-    }
-
-@app.delete("/logs", tags=["Logs"])
-def clear_all_logs():
-    """
-    Clears all historical records in SQLite database.
-    """
-    try:
-        clear_logs()
-        return {"status": "cleared", "message": "All intrusion logs have been deleted."}
-    except Exception as e:
-        logger.error(f"Clear logs error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+@app.get("/")
+def root():return {"name":"Sentinel AI","status":"operational","safety":"Prevention and attacks are simulated only","docs":"/docs"}
+@app.get("/health")
+def health():return {"status":"healthy","model_loaded":True,"model_version":predictor.version,"classes":list(predictor.model.classes_),"database":True}
+@app.post("/predict")
+def predict(flow:Flow):
+    meta=flow.model_dump(); meta["features"]["destination_port"]=meta["features"].get("destination_port",flow.dst_port)
+    return process(meta)
+@app.post("/explain")
+def explain(flow:Flow,top_n:int=Query(8,ge=1,le=12)):return predictor.explain(flow.features,top_n)
+@app.get("/events")
+def events(limit:int=Query(200,le=2000),attack:str|None=None,severity:str|None=None,search:str|None=None):return {"events":get_events(limit,attack,severity,search)}
+@app.get("/events/export")
+def export():
+    records=get_events(50000); out=io.StringIO(); fields=list(records[0]) if records else ["id","timestamp","attack_type"]
+    writer=csv.DictWriter(out,fieldnames=fields); writer.writeheader(); writer.writerows(records)
+    return Response(out.getvalue(),media_type="text/csv",headers={"Content-Disposition":"attachment; filename=sentinel_events.csv"})
+@app.get("/statistics")
+def stats():return statistics()
+@app.get("/model/performance")
+def performance():return json.loads(REPORT_PATH.read_text(encoding="utf-8"))
+@app.post("/simulation/start")
+def start(req:Simulation):
+    if req.mode not in CLASSES+["Mixed"]:raise HTTPException(400,"Unsupported scenario")
+    simulator.start(req.mode,req.rate,req.count); audit("simulation_started",req.model_dump()); return status()
+@app.post("/simulation/pause")
+def pause():simulator.pause(); return status()
+@app.post("/simulation/resume")
+def resume():simulator.resume(); return status()
+@app.post("/simulation/stop")
+def stop():simulator.stop(); return status()
+@app.post("/simulation/reset")
+def reset():simulator.reset(); return status()
+@app.get("/simulation/status")
+def status():return {"running":simulator.running,"paused":simulator.pause_event.is_set(),"mode":simulator.mode,"rate":simulator.rate,"remaining":simulator.remaining}
+@app.post("/simulation/one/{scenario}")
+def one(scenario:str):
+    if scenario not in CLASSES:raise HTTPException(400,"Unsupported scenario")
+    meta=sample(scenario); result=process(meta); result["generated_event"]=meta; result["pipeline"]=["Data Ingestion","Feature Engineering","ML Prediction","XAI Explanation","Alert","Prevention"]
+    result["explanation"]=predictor.explain(meta["features"]); return result
+@app.post("/demo/login")
+def demo_login(req:DemoLogin):
+    """Isolated demo login. Passwords are compared in memory and never stored."""
+    accepted=req.username=="analyst" and req.password=="sentinel-demo"
+    meta=sample("Normal" if accepted else "Brute Force")
+    meta.update({"src_ip":req.src_ip,"dst_ip":"10.10.0.10","dst_port":443,"protocol":"HTTPS"})
+    if not accepted:
+        meta["features"]["failed_logins"]=max(25,meta["features"]["failed_logins"])
+    result=process(meta)
+    audit("demo_login",{"username":req.username[:3]+"***","accepted":accepted,"event_id":result["event_id"]},"demo-user")
+    return {"authenticated":accepted,"message":"Demo access granted" if accepted else "Demo access denied","event":meta,"detection":result,"password_stored":False}
+@app.post("/prevention/actions")
+def prevention(req:Action):
+    high=req.action in ["PERMANENT_BLOCK","CONNECTION_REJECT"]
+    status="PENDING_APPROVAL" if (high and not req.approved) else "SIMULATED"
+    action_id=add_action(req.event_id,req.action,req.target_ip,req.duration_minutes,status,high,"analyst",req.note)
+    return {"id":action_id,"status":status,"simulated":True,"message":"No host firewall was modified."}
+@app.get("/prevention/actions")
+def actions():return {"actions":rows("SELECT * FROM actions ORDER BY id DESC LIMIT 500")}
+@app.post("/robustness/evaluate")
+def robustness(req:Robustness):
+    if req.scenario not in CLASSES or req.scenario=="Normal":raise HTTPException(400,"Choose a threat scenario")
+    n=max(20,min(req.samples,500)); original=[]; modified=[]; mitigated=[]
+    for _ in range(n):
+        meta=sample(req.scenario); f=meta["features"]; p=predictor.predict(f); original.append(p)
+        changed={k:(v*(1-req.perturbation) if k in ["packets_per_second","syn_count","unique_ports","failed_logins"] else v) for k,v in f.items()}
+        q=predictor.predict(changed); modified.append(q)
+        invalid=any(v<0 or v>1e9 for v in changed.values()); mitigated.append(q["is_threat"] or q["anomaly"] or invalid)
+    detected=lambda xs:sum(x["is_threat"] for x in xs)/n
+    return {"scenario":req.scenario,"samples":n,"original_detection_rate":detected(original),"modified_detection_rate":detected(modified),"false_negative_rate":1-detected(modified),"mitigated_detection_rate":sum(mitigated)/n,"original_mean_confidence":sum(x["confidence"] for x in original)/n,"modified_mean_confidence":sum(x["confidence"] for x in modified)/n,"mitigation":"Input bounds validation plus Isolation Forest anomaly flag","measured":True}
+@app.get("/audit")
+def audits():return {"audit":rows("SELECT * FROM audit ORDER BY id DESC LIMIT 500")}

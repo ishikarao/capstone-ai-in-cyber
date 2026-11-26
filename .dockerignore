@@ -1,0 +1,11 @@
+.git
+.github
+__pycache__
+.pytest_cache
+*.py[cod]
+*.db
+.env
+data
+reports
+NIDS_Pipeline.ipynb
+

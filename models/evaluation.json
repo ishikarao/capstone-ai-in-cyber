@@ -1,0 +1,137 @@
+{
+  "model_version": "1.0.0-demo",
+  "trained_at": "2026-11-26T19:20:13.560327+00:00",
+  "dataset": "Reproducible synthetic network-flow demo dataset",
+  "dataset_warning": "Not CICIDS2017; do not claim enterprise performance from these figures.",
+  "random_state": 42,
+  "train_samples": 3150,
+  "test_samples": 1050,
+  "accuracy": 1.0,
+  "macro_precision": 1.0,
+  "macro_recall": 1.0,
+  "macro_f1": 1.0,
+  "false_positive_rate": 0.0,
+  "classes": [
+    "Botnet",
+    "Brute Force",
+    "DDoS",
+    "DoS",
+    "Normal",
+    "Port Scanning"
+  ],
+  "classification_report": {
+    "Botnet": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 175.0
+    },
+    "Brute Force": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 175.0
+    },
+    "DDoS": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 175.0
+    },
+    "DoS": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 175.0
+    },
+    "Normal": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 175.0
+    },
+    "Port Scanning": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 175.0
+    },
+    "accuracy": 1.0,
+    "macro avg": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 1050.0
+    },
+    "weighted avg": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 1050.0
+    }
+  },
+  "confusion_matrix": [
+    [
+      175,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      175,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      175,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      175,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      175,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      175
+    ]
+  ],
+  "feature_importance": {
+    "duration_ms": 0.1383212303252285,
+    "fwd_packets": 0.13774668449170285,
+    "unique_ports": 0.11647890421223019,
+    "packets_per_second": 0.11405280890037998,
+    "failed_logins": 0.10967148949986666,
+    "bwd_bytes": 0.10566477131125779,
+    "bytes_per_second": 0.10037829137850444,
+    "fwd_bytes": 0.07872238803661237,
+    "bwd_packets": 0.059040889290639165,
+    "syn_count": 0.03200874751871132,
+    "rst_count": 0.006638192965333805,
+    "destination_port": 0.0012756020695329114
+  }
+}
