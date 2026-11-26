@@ -93,6 +93,8 @@ if page=="Overview":
 elif page=="Demo Login Target":
     st.title("Isolated Demo Login Target")
     st.info("This is a local teaching target. Every attack button creates offline flow features only—no requests are sent to another host.")
+    st.markdown(f'<a href="{API}/demo-target" target="_blank" style="display:inline-block;background:#0284c7;color:white;padding:13px 22px;border-radius:9px;text-decoration:none;font-weight:700;margin:4px 0 18px">↗ Open Full Demo Login Portal</a>',unsafe_allow_html=True)
+    st.caption("The portal opens in a new tab with a full white company-login design and its own simulation controls.")
     login_side,attack_side=st.columns([1,1.35])
     with login_side:
         st.markdown("### 🔐 Sentinel Portal")

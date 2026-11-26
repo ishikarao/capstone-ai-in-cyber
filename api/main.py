@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 import csv, io, json
 from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from sentinel.config import AUTO_BLOCK_CONFIDENCE, CLASSES, FEATURES, REPORT_PATH
@@ -37,6 +38,8 @@ class DemoLogin(BaseModel):
 
 @app.get("/")
 def root():return {"name":"Sentinel AI","status":"operational","safety":"Prevention and attacks are simulated only","docs":"/docs"}
+@app.get("/demo-target",include_in_schema=False)
+def demo_target():return FileResponse("demo_target/index.html",media_type="text/html")
 @app.get("/health")
 def health():return {"status":"healthy","model_loaded":True,"model_version":predictor.version,"classes":list(predictor.model.classes_),"database":True}
 @app.post("/predict")
