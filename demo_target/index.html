@@ -24,7 +24,7 @@
 <main class="layout">
   <section class="login-wrap"><div class="login">
     <div class="muted" style="font-weight:700;color:#0866d9;margin-bottom:10px">EMPLOYEE PORTAL</div><h1>Welcome back</h1><p class="muted">Sign in to securely access your company workspace and protected resources.</p>
-    <form id="loginForm"><label for="username">Company username</label><input id="username" autocomplete="username" placeholder="Enter your username" required><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Enter your password" required><button class="primary" type="submit">Sign in securely</button></form>
+    <form id="loginForm"><label for="username">Company username</label><input id="username" autocomplete="username" placeholder="Enter your username" required><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Enter your password" required><button class="primary" type="submit">Sign in securely</button><button id="fillDemo" type="button" style="width:100%;margin-top:10px;padding:12px;border:1px solid #b8c8dd;border-radius:9px;background:#fff;color:#315272;font-weight:700;cursor:pointer">Fill demo credentials</button></form>
     <div id="loginStatus" class="status"></div><div class="credentials"><b>Capstone demo credentials</b><br>Username: <code>analyst</code> &nbsp; Password: <code>sentinel-demo</code></div>
     <div class="footer">Privacy · Security · Help Center<br><br>© 2026 Sentinel Industries. Demonstration environment.</div>
   </div></section>
@@ -46,5 +46,6 @@ async function simulate(s){line('[simulation] generating '+s+' offline flow');co
 document.querySelectorAll('[data-scenario]').forEach(b=>b.onclick=()=>simulate(b.dataset.scenario));
 $('mixed').onclick=async()=>{for(const s of ['DDoS','DoS','Brute Force','Port Scanning','Botnet'])await simulate(s);line('[complete] mixed sequence finished')};
 $('loginForm').onsubmit=async e=>{e.preventDefault();line('[login] analysing sign-in attempt');const res=await fetch('/demo/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:$('username').value,password:$('password').value,src_ip:'10.10.0.25'})});const data=await res.json();const status=$('loginStatus');status.className='status '+(data.authenticated?'ok':'bad');status.textContent=data.message;render(data);};
+$('fillDemo').onclick=()=>{$('username').value='analyst';$('password').value='sentinel-demo';$('loginStatus').textContent='Demo credentials filled. Click Sign in securely.'};
 </script>
 </body></html>

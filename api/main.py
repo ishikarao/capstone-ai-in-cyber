@@ -81,13 +81,15 @@ def one(scenario:str):
 @app.post("/demo/login")
 def demo_login(req:DemoLogin):
     """Isolated demo login. Passwords are compared in memory and never stored."""
-    accepted=req.username=="analyst" and req.password=="sentinel-demo"
+    normalized_username=req.username.strip().lower()
+    normalized_password=req.password.strip()
+    accepted=normalized_username=="analyst" and normalized_password=="sentinel-demo"
     meta=sample("Normal" if accepted else "Brute Force")
     meta.update({"src_ip":req.src_ip,"dst_ip":"10.10.0.10","dst_port":443,"protocol":"HTTPS"})
     if not accepted:
         meta["features"]["failed_logins"]=max(25,meta["features"]["failed_logins"])
     result=process(meta)
-    audit("demo_login",{"username":req.username[:3]+"***","accepted":accepted,"event_id":result["event_id"]},"demo-user")
+    audit("demo_login",{"username":normalized_username[:3]+"***","accepted":accepted,"event_id":result["event_id"]},"demo-user")
     return {"authenticated":accepted,"message":"Demo access granted" if accepted else "Demo access denied","event":meta,"detection":result,"password_stored":False}
 @app.post("/prevention/actions")
 def prevention(req:Action):
