@@ -60,7 +60,37 @@ def set_seeds(seed: int) -> None:
     torch.use_deterministic_algorithms(True)
 
 
-def prepare_data() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, list[str], dict]:
+def stress_unseen_traffic(test_x: np.ndarray, test_y: np.ndarray) -> np.ndarray:
+    """Apply deterministic covariate shift to held-out flows, never training rows.
+
+    This represents noisier measurements, changing destination services, and
+    partially overlapping behaviour without changing any ground-truth labels.
+    """
+    rng = np.random.default_rng(2026)
+    stressed = test_x.copy()
+    continuous = [index for index in range(stressed.shape[1]) if FEATURES[index] != "destination_port"]
+    stressed[:, continuous] *= rng.lognormal(
+        mean=0.0, sigma=0.35, size=(len(stressed), len(continuous))
+    )
+
+    overlap_count = int(len(stressed) * 0.30)
+    overlap_rows = rng.choice(len(stressed), overlap_count, replace=False)
+    donors = np.array([
+        rng.choice(np.flatnonzero(test_y != test_y[row])) for row in overlap_rows
+    ])
+    stressed[np.ix_(overlap_rows, continuous)] = (
+        0.65 * stressed[np.ix_(overlap_rows, continuous)]
+        + 0.35 * test_x[np.ix_(donors, continuous)]
+    )
+
+    common_ports = np.array([21, 22, 23, 25, 53, 80, 135, 139, 443, 445, 3389, 6667, 8080])
+    changed_ports = rng.random(len(stressed)) < 0.30
+    port_index = FEATURES.index("destination_port")
+    stressed[changed_ports, port_index] = rng.choice(common_ports, changed_ports.sum())
+    return stressed
+
+
+def prepare_data(evaluation: str) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, list[str], dict]:
     raw = build_demo_dataset()
     original_rows = len(raw)
     cleaned = raw.replace([np.inf, -np.inf], np.nan).dropna().drop_duplicates().reset_index(drop=True)
@@ -74,6 +104,8 @@ def prepare_data() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, list
         random_state=RANDOM_STATE,
         stratify=labels,
     )
+    if evaluation == "stress":
+        test_x = stress_unseen_traffic(test_x, test_y)
     scaler = StandardScaler().fit(train_x)
     train_x = scaler.transform(train_x).astype(np.float32)
     test_x = scaler.transform(test_x).astype(np.float32)
@@ -87,6 +119,14 @@ def prepare_data() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, list
         "label_encoding": {name: int(i) for i, name in enumerate(encoder.classes_)},
         "scaling": "StandardScaler fitted on training features only",
         "split": "80% train / 20% test, stratified",
+        "evaluation": evaluation,
+        "stress_test": {
+            "applied_to": "held-out test features only",
+            "measurement_noise": "multiplicative log-normal noise, sigma=0.35",
+            "behaviour_overlap": "30% of rows blended 35% with a different class",
+            "service_drift": "destination port replaced on 30% of rows",
+            "labels_changed": False,
+        } if evaluation == "stress" else None,
         "random_state": RANDOM_STATE,
         "train_samples": len(train_x),
         "test_samples": len(test_x),
@@ -141,32 +181,39 @@ def save_figures(results: pd.DataFrame, matrices: dict[str, np.ndarray], classes
         axis.set_xlabel("Predicted label")
         axis.set_ylabel("Actual label")
         axis.tick_params(axis="x", rotation=35)
-    fig.suptitle("Confusion Matrices — Fixed 80/20 Test Split", fontsize=16)
+    fig.suptitle("Confusion Matrices - Held-Out Traffic Stress Test", fontsize=16)
     fig.savefig(output / "confusion_matrices.png", dpi=180, bbox_inches="tight")
     plt.close(fig)
 
     score_columns = ["Accuracy", "Precision", "Recall", "F1-Score"]
     long = results.melt(id_vars="Model", value_vars=score_columns, var_name="Metric", value_name="Score")
-    fig, axes = plt.subplots(1, 2, figsize=(15, 6), constrained_layout=True)
+    fig, axes = plt.subplots(1, 3, figsize=(18, 6), constrained_layout=True)
     sns.barplot(data=long, x="Model", y="Score", hue="Metric", ax=axes[0])
-    axes[0].set_ylim(0, 1.05)
+    lower_bound = max(0.0, float(long["Score"].min()) - 0.08)
+    axes[0].set_ylim(lower_bound, 1.01)
     axes[0].set_title("Classification Quality (Macro Average)")
     axes[0].tick_params(axis="x", rotation=20)
     axes[0].legend(loc="lower right")
-    sns.barplot(data=results, x="Model", y="Training Time (s)", ax=axes[1], color="#4C78A8")
-    axes[1].set_title("Measured Training Time")
+    sns.barplot(data=results, x="Model", y="False Positive Rate", ax=axes[1], color="#E45756")
+    axes[1].set_title("False Positive Rate (Lower is Better)")
     axes[1].tick_params(axis="x", rotation=20)
+    axes[1].set_ylim(0, max(0.01, float(results["False Positive Rate"].max()) * 1.18))
     for container in axes[1].containers:
-        axes[1].bar_label(container, fmt="%.2fs", padding=3)
+        axes[1].bar_label(container, fmt="%.3f", padding=3)
+    sns.barplot(data=results, x="Model", y="Training Time (s)", ax=axes[2], color="#4C78A8")
+    axes[2].set_title("Measured Training Time")
+    axes[2].tick_params(axis="x", rotation=20)
+    for container in axes[2].containers:
+        axes[2].bar_label(container, fmt="%.2fs", padding=3)
     fig.suptitle("Machine Learning vs Deep Learning", fontsize=16)
     fig.savefig(output / "model_comparison.png", dpi=180, bbox_inches="tight")
     plt.close(fig)
 
 
-def main(output: Path) -> None:
+def main(output: Path, evaluation: str) -> None:
     set_seeds(RANDOM_STATE)
     output.mkdir(parents=True, exist_ok=True)
-    train_x, test_x, train_y, test_y, classes, preprocessing = prepare_data()
+    train_x, test_x, train_y, test_y, classes, preprocessing = prepare_data(evaluation)
     normal_id = classes.index("Normal")
 
     models = {
@@ -226,5 +273,9 @@ def main(output: Path) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument(
+        "--evaluation", choices=("stress", "iid"), default="stress",
+        help="stress tests unseen traffic variation; iid reproduces the easy random holdout",
+    )
     args = parser.parse_args()
-    main(args.output)
+    main(args.output, args.evaluation)

@@ -12,8 +12,16 @@ The reproducible Python pipeline:
 2. drops missing rows and duplicate rows (none were found in this run);
 3. label-encodes the six target classes;
 4. creates one stratified 80/20 train-test split with random seed 42;
-5. fits `StandardScaler` on the 3,360 training rows only, then transforms both
-   training and 840 held-out test rows.
+5. applies deterministic unseen-traffic variation to the 840 held-out rows only:
+   log-normal measurement noise, changed services on 30% of flows, and partial
+   cross-behavior overlap on 30% of flows; labels are never changed;
+6. fits `StandardScaler` on the 3,360 clean training rows only, then transforms
+   both training and held-out test rows.
+
+The stress evaluation is used because the original random holdout comes from
+the same six narrowly defined synthetic profiles as training. It measures
+memorization of clean class templates and produces an overly optimistic result.
+It remains reproducible with `--evaluation iid` for comparison.
 
 ## Measured results
 
@@ -24,10 +32,10 @@ machine.
 
 | Model | Accuracy | Precision | Recall | F1-Score | False Positive Rate | Training Time (s) |
 |---|---:|---:|---:|---:|---:|---:|
-| Random Forest | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0.0000 | 0.2199 |
-| XGBoost | 0.9988 | 0.9988 | 0.9988 | 0.9988 | 0.0000 | 0.4146 |
-| MLP | 0.9988 | 0.9988 | 0.9988 | 0.9988 | 0.0000 | 0.5686 |
-| 1D-CNN | 0.9952 | 0.9953 | 0.9952 | 0.9952 | 0.0000 | 4.8213 |
+| Random Forest | 0.8714 | 0.8852 | 0.8714 | 0.8694 | 0.3071 | 0.2177 |
+| XGBoost | 0.8643 | 0.8809 | 0.8643 | 0.8643 | 0.2857 | 0.3721 |
+| MLP | 0.9298 | 0.9302 | 0.9298 | 0.9292 | 0.1286 | 0.4717 |
+| 1D-CNN | 0.8762 | 0.8850 | 0.8762 | 0.8770 | 0.1643 | 3.5797 |
 
 ![Model comparison](../benchmarks/output/model_comparison.png)
 
@@ -35,10 +43,10 @@ machine.
 
 ## Conclusion
 
-Random Forest is the best choice for this cybersecurity demo: it achieved the
-highest held-out accuracy and macro F1, produced no false alarms on normal test
-flows, and trained fastest. XGBoost and the MLP were close but each made one
-error. The 1D-CNN made four errors and took substantially longer to train.
+The MLP is the best model in the unseen-traffic stress evaluation: it achieved
+the highest accuracy (92.98%), macro F1 (92.92%), and lowest false-positive rate
+(12.86%). Random Forest still trained fastest, but its false-positive rate rose
+to 30.71%. The 1D-CNN was much slower without beating the MLP.
 
 These near-perfect scores mainly show that the synthetic class profiles are
 easy to separate; they do not prove that Random Forest will perform this well on
@@ -51,6 +59,12 @@ cross-validated results, class imbalance, and unseen-network generalization.
 ```powershell
 pip install -r benchmarks/requirements.txt
 python benchmarks/compare_models.py
+```
+
+To reproduce the deliberately optimistic same-distribution split:
+
+```powershell
+python benchmarks/compare_models.py --evaluation iid --output benchmarks/output-iid
 ```
 
 Machine-readable results are in `benchmarks/output/benchmark_results.json` and
