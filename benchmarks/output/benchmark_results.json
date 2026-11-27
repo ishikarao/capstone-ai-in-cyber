@@ -1,0 +1,289 @@
+{
+  "dataset": {
+    "source": "Reproducible synthetic network-flow demo dataset",
+    "warning": "Not CICIDS2017; results do not establish enterprise or real-world performance.",
+    "original_rows": 4200,
+    "rows_after_cleaning": 4200,
+    "duplicates_removed": 0,
+    "features": [
+      "duration_ms",
+      "fwd_packets",
+      "bwd_packets",
+      "fwd_bytes",
+      "bwd_bytes",
+      "packets_per_second",
+      "bytes_per_second",
+      "syn_count",
+      "rst_count",
+      "destination_port",
+      "unique_ports",
+      "failed_logins"
+    ],
+    "label_encoding": {
+      "Botnet": 0,
+      "Brute Force": 1,
+      "DDoS": 2,
+      "DoS": 3,
+      "Normal": 4,
+      "Port Scanning": 5
+    },
+    "scaling": "StandardScaler fitted on training features only",
+    "split": "80% train / 20% test, stratified",
+    "random_state": 42,
+    "train_samples": 3360,
+    "test_samples": 840
+  },
+  "metrics_note": "Precision, recall and F1 are macro averages. FPR is normal flows predicted as attacks / all normal flows.",
+  "environment": {
+    "numpy": "2.1.3",
+    "pytorch": "2.9.1+cpu"
+  },
+  "results": [
+    {
+      "Model": "Random Forest",
+      "Accuracy": 1.0,
+      "Precision": 1.0,
+      "Recall": 1.0,
+      "F1-Score": 1.0,
+      "False Positive Rate": 0.0,
+      "Training Time (s)": 0.21986260000267066
+    },
+    {
+      "Model": "XGBoost",
+      "Accuracy": 0.9988095238095238,
+      "Precision": 0.9988179669030733,
+      "Recall": 0.9988095238095238,
+      "F1-Score": 0.9988095086246848,
+      "False Positive Rate": 0.0,
+      "Training Time (s)": 0.4145935000051395
+    },
+    {
+      "Model": "MLP",
+      "Accuracy": 0.9988095238095238,
+      "Precision": 0.9988179669030733,
+      "Recall": 0.9988095238095238,
+      "F1-Score": 0.998809508624685,
+      "False Positive Rate": 0.0,
+      "Training Time (s)": 0.5686043000023346
+    },
+    {
+      "Model": "1D-CNN",
+      "Accuracy": 0.9952380952380953,
+      "Precision": 0.9952800728722214,
+      "Recall": 0.9952380952380953,
+      "F1-Score": 0.9952379585698959,
+      "False Positive Rate": 0.0,
+      "Training Time (s)": 4.821267899998929
+    }
+  ],
+  "confusion_matrices": {
+    "Random Forest": [
+      [
+        140,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        140,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        140,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        140,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        140,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        140
+      ]
+    ],
+    "XGBoost": [
+      [
+        140,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        140,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        139,
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        140,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        140,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        140
+      ]
+    ],
+    "MLP": [
+      [
+        140,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        140,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        140,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        140,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        140,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        1,
+        139
+      ]
+    ],
+    "1D-CNN": [
+      [
+        139,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      [
+        1,
+        138,
+        0,
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        140,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        140,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        140,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        1,
+        139
+      ]
+    ]
+  },
+  "class_order": [
+    "Botnet",
+    "Brute Force",
+    "DDoS",
+    "DoS",
+    "Normal",
+    "Port Scanning"
+  ]
+}

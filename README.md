@@ -28,6 +28,7 @@ Windows users can double-click `start.bat`; use `stop.bat` to stop services. Dat
 - Measured offline adversarial feature-reduction test with anomaly-based mitigation
 - Configurable IP anonymization, retention, and auto-response threshold
 - Reproducible held-out evaluation, confusion matrix, per-class metrics, and feature importance
+- Reproducible Random Forest, XGBoost, MLP, and 1D-CNN benchmark with comparison charts
 
 ## Local development
 
@@ -55,6 +56,7 @@ flowchart LR
 ```
 
 See [docs](docs/README.md), [API guide](docs/API.md), and [third-party notices](THIRD_PARTY_NOTICES.md).
+The measured [ML vs deep learning benchmark](docs/ML_VS_DL_BENCHMARK.md) includes its Python pipeline and generated results.
 
 ## Configuration
 
@@ -67,4 +69,3 @@ Copy `.env.example` to `.env` if desired. No credentials are required. Never com
 ## Licence
 
 Original Sentinel AI code is provided under the MIT Licence. Dependencies and optional datasets retain their own licences; see notices.
-
